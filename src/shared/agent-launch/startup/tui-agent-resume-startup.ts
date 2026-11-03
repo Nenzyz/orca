@@ -11,6 +11,7 @@ import type { AgentStartupPlan } from './tui-agent-startup'
 import {
   quoteStartupArg,
   resolveStartupShell,
+  tokenizeStartupCommand,
   type AgentStartupShell
 } from './tui-agent-startup-shell'
 import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
@@ -20,6 +21,27 @@ import { buildAiVaultResumeShellCommand } from '../../ai-vault/resume/ai-vault-r
 import { normalizeRuntimePathForComparison } from '../../file-access/cross-platform-path'
 import { parseWslUncPath } from '../../file-access/wsl-paths'
 import { dropRecordedAgentPermissionArgs } from '../permissions/tui-agent-permission-lift'
+
+function withMissingRecordedArgs(
+  command: string,
+  agentArgs: string | null | undefined,
+  shell: AgentStartupShell
+): string {
+  if (!agentArgs?.trim()) {
+    return command
+  }
+  const commandTokens = tokenizeStartupCommand(command, shell)
+  const argTokens = tokenizeStartupCommand(agentArgs.trim(), shell)
+  if (!commandTokens.ok || !argTokens.ok || argTokens.tokens.length === 0) {
+    return command
+  }
+  const missingTokens = argTokens.tokens.filter((token) => !commandTokens.tokens.includes(token))
+  if (missingTokens.length === 0) {
+    return command
+  }
+  const quotedMissing = missingTokens.map((t) => quoteStartupArg(t, shell)).join(' ')
+  return `${command} ${quotedMissing}`
+}
 
 export function buildAgentResumeStartupPlan(args: {
   agent: ResumableTuiAgent
@@ -62,16 +84,22 @@ export function buildAgentResumeStartupPlan(args: {
       ? dropRecordedAgentPermissionArgs(args.agent, args, shell)
       : args
   const resolvedAgentCommand = recorded.agentCommand?.trim()
-  const baseCommand = resolvedAgentCommand
+  const effectiveAgentCommand = resolvedAgentCommand
+    ? withMissingRecordedArgs(resolvedAgentCommand, recorded.agentArgs, shell)
+    : undefined
+  const baseCommand = effectiveAgentCommand
     ? ({
         ok: true,
         command: withAgentTerminalInputArgs(
-          resolvedAgentCommand,
+          effectiveAgentCommand,
           args.agent,
           args.agentHostPlatform === undefined ? args.platform : args.agentHostPlatform,
           shell
         ),
-        resumeLaunch: { agentCommand: resolvedAgentCommand },
+        resumeLaunch: {
+          agentCommand: effectiveAgentCommand,
+          ...(recorded.agentArgs?.trim() ? { agentArgs: recorded.agentArgs.trim() } : {})
+        },
         appliedSessionOptions: {}
       } as const)
     : resolveAgentLaunchCommand({

@@ -52,10 +52,13 @@ export function reduceAgentStatusLiveUpdate(
       [paneKey]: { ...registryEntry, identity: { ...registryEntry.identity, providerSession } }
     }
   }
-  // A completed turn, changed provider id or the owner retiring the launch consumes its token.
+  // A completed turn, changed provider id or the owner retiring the launch consumes its token, unless the agent
+  // retains its resumable session identity across idle/done turns.
   if (
     (providerSessionChanged ||
-      (entry.state === 'done' && entry.sessionBoundary !== true) ||
+      (entry.state === 'done' &&
+        entry.sessionBoundary !== true &&
+        !build.retainsResumableRecoveryIdentity) ||
       retiresLaunch(state.agentStatusByPaneKey.get(paneKey), entry)) &&
     paneKey in state.agentLaunchConfigByPaneKey
   ) {
