@@ -133,9 +133,7 @@ export function buildAgentStatusLiveEntry(
     agentType: identity.agentType,
     tabId: statusTabId,
     terminalHandle: statusTerminalHandle,
-    launchToken:
-      metadata?.launchToken ??
-      (registryEntry?.launchTokenProven ? registryEntry.identity.launchToken : undefined),
+    launchToken: metadata?.launchToken,
     providerSession,
     existingProviderSession,
     providerSessionChanged
